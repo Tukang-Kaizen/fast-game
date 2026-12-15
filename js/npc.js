@@ -8,15 +8,15 @@ const PANTS = [0x1e3a5f, 0x374151, 0x7c2d12, 0x111827, 0x475569];
 
 function makePerson(shirtColor, skinColor, pantsColor) {
   const g = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.85 });
-  const shirt = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.9 });
-  const pants = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.95 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: pick([0x292524, 0x1c1917, 0x44403c, 0x78350f]), roughness: 1 });
+  const skin = new THREE.MeshLambertMaterial({ color: skinColor, roughness: 0.85 });
+  const shirt = new THREE.MeshLambertMaterial({ color: shirtColor, roughness: 0.9 });
+  const pants = new THREE.MeshLambertMaterial({ color: pantsColor, roughness: 0.95 });
+  const hairMat = new THREE.MeshLambertMaterial({ color: pick([0x292524, 0x1c1917, 0x44403c, 0x78350f]), roughness: 1 });
   const roll = Math.random();
   const isHijab = roll < 0.22;
   const isDress = !isHijab && roll > 0.85;
   const legMat = isDress ? skin : pants;
-  const shoeMat = new THREE.MeshStandardMaterial({ color: pick([0xf8fafc, 0x111827, 0xd90429, 0x374151]), roughness: 0.85 });
+  const shoeMat = new THREE.MeshLambertMaterial({ color: pick([0xf8fafc, 0x111827, 0xd90429, 0x374151]), roughness: 0.85 });
 
   // torso kerucut terpangkas (bahu lebih lebar dari pinggang), skala z dipipihkan
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.78, 12), shirt);
@@ -36,7 +36,7 @@ function makePerson(shirtColor, skinColor, pantsColor) {
   head.scale.set(0.2, 0.245, 0.21); head.position.y = 1.83; head.castShadow = true; g.add(head);
   if (isHijab) {
     const cloth = pick([0xec4899, 0x8b5cf6, 0x0ea5a4, 0xf59e0b, 0x3b82f6, 0xe5e7eb]);
-    const hjMat = new THREE.MeshStandardMaterial({ color: cloth, roughness: 0.95 });
+    const hjMat = new THREE.MeshLambertMaterial({ color: cloth, roughness: 0.95 });
     const hj = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 11), hjMat);
     hj.scale.set(0.24, 0.29, 0.25); hj.position.set(0, 1.87, -0.018); hj.castShadow = true; g.add(hj);
     const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 0.45, 12, 1, true), hjMat);
@@ -49,7 +49,7 @@ function makePerson(shirtColor, skinColor, pantsColor) {
       bun.position.set(0, 1.93, -0.2); g.add(bun);
     }
     if (roll >= 0.38 && roll <= 0.55) { // topi + brim depan
-      const capMat = new THREE.MeshStandardMaterial({ color: pick([0xd90429, 0x1d4ed8, 0x111827, 0x16a34a]), roughness: 0.9 });
+      const capMat = new THREE.MeshLambertMaterial({ color: pick([0xd90429, 0x1d4ed8, 0x111827, 0x16a34a]), roughness: 0.9 });
       const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), capMat);
       cap.scale.set(0.23, 0.2, 0.24); cap.position.y = 1.9; g.add(cap);
       const brim = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.03, 0.16), capMat);
@@ -58,7 +58,7 @@ function makePerson(shirtColor, skinColor, pantsColor) {
   }
   if (Math.random() < 0.28) { // ransel di punggung
     const pack = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10),
-      new THREE.MeshStandardMaterial({ color: pick([0x374151, 0x7c2d12, 0x14532d, 0x1e3a8a]), roughness: 0.9 }));
+      new THREE.MeshLambertMaterial({ color: pick([0x374151, 0x7c2d12, 0x14532d, 0x1e3a8a]), roughness: 0.9 }));
     pack.scale.set(0.24, 0.3, 0.13); pack.position.set(0, 1.22, -0.26); pack.castShadow = true; g.add(pack);
   }
   // lengan dua ruas: lengan atas (kaos) + bawah (kulit) dengan sendi siku

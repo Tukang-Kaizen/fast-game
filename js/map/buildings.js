@@ -9,7 +9,10 @@ import { ROAD_DEFS } from "./layout.js";
 export function buildBuildings(ctx) {
   const { scene, rng, MAT, bMats, aptMat, glassMat, addCollider, registerStream, flickers } = ctx;
   const propertySigns = {}; // papan DIJUAL -> MILIK KAMU
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c2, roughness: 0.85 });
+  const trimMat = new THREE.MeshLambertMaterial({ color: 0xd8d2c2 });
+  // Material lampu beacon atap dipakai bersama (sebelumnya satu material+closure per gedung)
+  const beaconMat = new THREE.MeshStandardMaterial({ color: 0xff0000, emissive: 0xff0000, emissiveIntensity: 2 });
+  flickers.push((t) => { beaconMat.emissiveIntensity = (Math.sin(t * 2.4) > 0 ? 2.2 : 0.15); });
 // ---------- Gedung khusus / pertokoan ----------
 function tower(x, z, w, d, h, mat, signText, signBg, signFg, signSub = "") {
   const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
@@ -301,9 +304,8 @@ while (built < 240 && attempts < 3000) {
   if (rng() < 0.5) g.add(cyl(MAT.dark, 1, 1.15, 1.9, w * 0.24, h + 1.2, -d * 0.18, 10));
   if (h > 34 && rng() < 0.6) {
     g.add(box(MAT.dark, w * 0.25, 2.2, d * 0.25, 0, h + 1.4, 0));
-    const beacon = new THREE.Mesh(sphGeo, new THREE.MeshStandardMaterial({ color: 0xff0000, emissive: 0xff0000, emissiveIntensity: 2 }));
+    const beacon = new THREE.Mesh(sphGeo, beaconMat);
     beacon.scale.setScalar(0.35); beacon.position.set(0, h + 2.8, 0); g.add(beacon);
-    flickers.push((t) => { beacon.material.emissiveIntensity = (Math.sin(t * 2.4) > 0 ? 2.2 : 0.15); });
   }
   addCollider(x, z, w + 0.7, d + 0.7);
   registerStream(g, x, z, Math.max(Math.hypot(w, d) / 2, h / 2) + 4, h / 2);

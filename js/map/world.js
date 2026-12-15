@@ -30,7 +30,7 @@ export function createWorld(scene) {
 
   // ---------- streaming mengikuti POV kamera ----------
   const streamObjects = [];
-  const STREAM_LOAD_DIST = 650;
+  const STREAM_LOAD_DIST = 340; // optimasi: kabut menelan detail >~300m, jangan load yang tak terlihat
   const _frustum = new THREE.Frustum();
   const _projMat = new THREE.Matrix4();
   const _sphere = new THREE.Sphere();

@@ -12,7 +12,10 @@ import { createUI } from "./ui.js";
 // ---------------- renderer & scene ----------------
 const canvas = document.getElementById("game-canvas");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+// Optimasi: pixel ratio dibatasi & adaptif (turun saat FPS rendah, naik saat longgar)
+const PR_CAP = Math.min(window.devicePixelRatio || 1, 1.5);
+let curPR = PR_CAP;
+renderer.setPixelRatio(curPR);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -29,9 +32,9 @@ const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x5a6b4a, 0.85);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffe3b3, 1.6);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = -95; sun.shadow.camera.right = 95;
-sun.shadow.camera.top = 95; sun.shadow.camera.bottom = -95;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -75; sun.shadow.camera.right = 75;
+sun.shadow.camera.top = 75; sun.shadow.camera.bottom = -75;
 sun.shadow.camera.near = 10; sun.shadow.camera.far = 420;
 sun.shadow.bias = -0.0006;
 scene.add(sun); scene.add(sun.target);
@@ -75,6 +78,15 @@ let engineOsc = null, engineGain = null, audioCtx = null;
 let soundOn = true;
 let elapsed = 0;
 let lastSaveAt = 0;
+// timer throttle optimasi (HUD, minimap, visibilitas aktor, FPS adaptif)
+let hudTimer = 0, minimapTimer = 0, actorVisTimer = 0;
+let fpsFrames = 0, fpsLastMs = performance.now();
+// vektor sementara (hindari alokasi tiap frame)
+const _sunDir = new THREE.Vector3();
+const _sunFocus = new THREE.Vector3();
+const _camFocus = new THREE.Vector3();
+const _camOff = new THREE.Vector3();
+const _camLook = new THREE.Vector3();
 
 loadSave();
 applyOwnedPropsToWorld();
@@ -602,6 +614,22 @@ function exitVehicleForce() {
   currentVehicle = null;
   player.resetPose();
 }
+// Optimasi: aktor jauh dari kamera tidak dirender (simulasi tetap jalan).
+// NPC >130m dan kendaraan >300m dari kamera disembunyikan — di luar itu
+// mereka sudah tertelan kabut, jadi tidak terlihat berbeda bagi pemain.
+function updateActorVisibility() {
+  const cx = camera.position.x, cz = camera.position.z;
+  for (const p of peds.peds) {
+    const dx = p.x - cx, dz = p.z - cz;
+    p.group.visible = (dx * dx + dz * dz) < 130 * 130;
+  }
+  for (const v of vehicles) {
+    if (v === currentVehicle) { v.group.visible = true; continue; }
+    const dx = v.pos.x - cx, dz = v.pos.z - cz;
+    v.group.visible = (dx * dx + dz * dz) < 300 * 300;
+  }
+}
+
 function updatePolice(dt) {
   const pd = nearestPoliceDist();
   for (const p of policeVehicles) {
@@ -987,7 +1015,7 @@ function updateSunAndClock(focus) {
   const mins = S.clockMin;
   const phase = (((mins - 360) % 1440) + 1440) % 1440 / 1440 * Math.PI * 2;
   const elev = Math.sin(phase);
-  const sunDir = new THREE.Vector3(Math.cos(phase), Math.max(elev, 0.12), 0.45).normalize();
+  const sunDir = _sunDir.set(Math.cos(phase), Math.max(elev, 0.12), 0.45).normalize();
   sun.position.copy(focus).addScaledVector(sunDir, 210);
   sun.target.position.copy(focus);
   sun.intensity = clamp(elev, 0, 1) * 2.1 + 0.05;
@@ -1081,7 +1109,7 @@ function updateCamera(dt, t) {
   const camMode = CAM_MODES[camModeIdx].id;
   if (camMode === "fly") {
     camera.position.copy(freePos);
-    const look = camLookDir(new THREE.Vector3());
+    const look = camLookDir(_camLook);
     camera.lookAt(freePos.x + look.x * 12, freePos.y + look.y * 12, freePos.z + look.z * 12);
     return;
   }
@@ -1090,12 +1118,12 @@ function updateCamera(dt, t) {
     camYaw = angleLerp(camYaw, currentVehicle.heading + Math.PI, clamp(dt * 2.4, 0, 1));
   }
   const focusObj = currentVehicle || player;
-  const focus = new THREE.Vector3(focusObj.pos.x, (currentVehicle ? 1.5 : 1.6) + focusObj.pos.y, focusObj.pos.z);
+  const focus = _camFocus.set(focusObj.pos.x, (currentVehicle ? 1.5 : 1.6) + focusObj.pos.y, focusObj.pos.z);
   let dist = camDist;
   if (currentVehicle) dist = clamp(camDist, 9, 26);
   if (S.inside) dist = Math.min(dist, 4.2);
   const pitch = S.inside ? 0.32 : camPitch;
-  const off = new THREE.Vector3(
+  const off = _camOff.set(
     Math.sin(camYaw) * Math.cos(pitch) * dist,
     Math.sin(pitch) * dist + 1.2,
     Math.cos(camYaw) * Math.cos(pitch) * dist
@@ -1250,26 +1278,51 @@ function animate() {
     updateStats(dt);
     updatePolice(dt);
     updateMission(dt);
-    refreshHUD();
+    // HUD DOM hanya diperbarui 10x/detik (dulu tiap frame -> style recalc terus)
+    hudTimer += dt;
+    if (hudTimer >= 0.1) { hudTimer = 0; refreshHUD(); }
     if (elapsed - lastSaveAt > 10) { lastSaveAt = elapsed; saveSoon(); }
   }
 
-  // minimap
-  ui.drawMinimap({
-    pois: world.pois,
-    vehicles,
-    playerPos: player.pos,
-    playerHeading: currentVehicle ? currentVehicle.heading : player.state.heading,
-    playerVehicle: currentVehicle,
-    missionTarget: mission ? mission.dest : null,
-  }, t);
+  // aktor jauh dari kamera tidak dirender (cek 5x/detik)
+  actorVisTimer += dt;
+  if (actorVisTimer >= 0.2) { actorVisTimer = 0; updateActorVisibility(); }
+
+  // minimap digambar ulang ~12x/detik, bukan tiap frame
+  minimapTimer += dt;
+  if (minimapTimer >= 0.08) {
+    minimapTimer = 0;
+    ui.drawMinimap({
+      pois: world.pois,
+      vehicles,
+      playerPos: player.pos,
+      playerHeading: currentVehicle ? currentVehicle.heading : player.state.heading,
+      playerVehicle: currentVehicle,
+      missionTarget: mission ? mission.dest : null,
+    }, t);
+  }
 
   const focusForSun = currentVehicle ? currentVehicle.pos : player.pos;
-  updateSunAndClock(new THREE.Vector3(focusForSun.x, 0, focusForSun.z));
+  updateSunAndClock(_sunFocus.set(focusForSun.x, 0, focusForSun.z));
   updateFly(dt, started && !modalOpen);
   updateCamera(dt, t);
 
   renderer.render(scene, camera);
+
+  // Pixel ratio adaptif: FPS rendah -> turunkan resolusi, FPS longgar -> naikkan lagi
+  fpsFrames++;
+  const nowMs = performance.now();
+  if (nowMs - fpsLastMs >= 750) {
+    const fps = (fpsFrames * 1000) / (nowMs - fpsLastMs);
+    fpsFrames = 0; fpsLastMs = nowMs;
+    if (fps < 42 && curPR > 0.7) {
+      curPR = Math.max(0.7, curPR - 0.15);
+      renderer.setPixelRatio(curPR);
+    } else if (fps > 57 && curPR < PR_CAP) {
+      curPR = Math.min(PR_CAP, curPR + 0.1);
+      renderer.setPixelRatio(curPR);
+    }
+  }
 }
 applyOwnedPropsToWorld();
 refreshHUD();

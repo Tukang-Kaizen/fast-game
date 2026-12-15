@@ -56,7 +56,7 @@ function makeWheel(radius, width, tireMat, hubMat) {
   if (hubMat) {
     const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.66, radius * 0.66, width * 0.45, 18), hubMat);
     rim.rotation.z = Math.PI / 2; pivot.add(rim);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       const spoke = bx(hubMat, width * 0.62, radius * 1.25, 0.055, 0, 0, 0);
       spoke.rotation.x = (i / 3) * Math.PI;
       pivot.add(spoke);

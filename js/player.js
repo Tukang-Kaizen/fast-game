@@ -5,11 +5,11 @@ import { clamp, lerp, collideAABB, collideCircles } from "./utils.js";
 export function createPlayer(scene, x = 90, z = 192) {
   const g = new THREE.Group();
   // --- badan (gaya low-poly, baju oranye khas ojol) ---
-  const skin = new THREE.MeshStandardMaterial({ color: 0xc68863, roughness: 0.8 });
-  const shirt = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.85 });
-  const pants = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.9 });
-  const shoe = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 });
-  const hair = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 1 });
+  const skin = new THREE.MeshLambertMaterial({ color: 0xc68863, roughness: 0.8 });
+  const shirt = new THREE.MeshLambertMaterial({ color: 0xf97316, roughness: 0.85 });
+  const pants = new THREE.MeshLambertMaterial({ color: 0x1e3a5f, roughness: 0.9 });
+  const shoe = new THREE.MeshLambertMaterial({ color: 0xf8fafc, roughness: 0.8 });
+  const hair = new THREE.MeshLambertMaterial({ color: 0x1c1917, roughness: 1 });
 
   // Badan atas satu grup (pinggang ke atas) agar bisa condong saat lari.
   const upper = new THREE.Group(); upper.position.y = 0.82; g.add(upper);
@@ -25,12 +25,12 @@ export function createPlayer(scene, x = 90, z = 192) {
   hairMesh.scale.set(0.225, 0.26, 0.235); hairMesh.position.set(0, 1.07, -0.015); upper.add(hairMesh);
   // helm ojol + visor depan
   const helmet = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
-    new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.3 }));
+    new THREE.MeshLambertMaterial({ color: 0x16a34a, roughness: 0.3 }));
   helmet.scale.set(0.27, 0.26, 0.28); helmet.position.y = 1.1; helmet.castShadow = true; upper.add(helmet);
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.035, 0.18), new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.4 }));
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.035, 0.18), new THREE.MeshLambertMaterial({ color: 0x14532d, roughness: 0.4 }));
   visor.position.set(0, 1.1, 0.26); visor.rotation.x = 0.18; upper.add(visor);
   // tas ojol di punggung
-  const backpack = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 }));
+  const backpack = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), new THREE.MeshLambertMaterial({ color: 0x15803d, roughness: 0.8 }));
   backpack.scale.set(0.25, 0.31, 0.14); backpack.position.set(0, 0.38, -0.27); backpack.castShadow = true; upper.add(backpack);
 
   // Anggota badan dua ruas: pangkal (pivot) + sendi (siku/lutut) + ruas bawah meruncing.

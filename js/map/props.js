@@ -7,6 +7,14 @@ export function buildProps(ctx) {
   const { scene, MAT, rng, isOnRoad, circleColliders, registerStream, flickers } = ctx;
 // ---------- Pohon & lampu jalan ----------
 const icoGeo = new THREE.IcosahedronGeometry(1, 1);
+// Geometri tiang lampu melengkung dipakai bersama semua lampu (dibangun sekali)
+const lampPoleGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 0.3, 0),
+  new THREE.Vector3(0, 3.2, 0),
+  new THREE.Vector3(0.1, 4.9, 0),
+  new THREE.Vector3(0.8, 5.5, 0),
+  new THREE.Vector3(1.7, 5.6, 0),
+]), 10, 0.075, 6);
 const leafMats = [MAT.leaf, MAT.leaf2, MAT.leaf3];
 function tube(a, b, r, mat) {
   const dir = new THREE.Vector3().subVectors(b, a);
@@ -24,8 +32,8 @@ function tree(x, z, s = 1) {
   const trunk = cyl(MAT.trunk, 0.13, 0.27, 2.7, 0, 1.35, 0, 8);
   trunk.rotation.z = (rng() - 0.5) * 0.07;
   g.add(trunk);
-  // 3 cabang miring dari puncak batang
-  for (let i = 0; i < 3; i++) {
+  // 2 cabang miring dari puncak batang (optimasi: cukup untuk siluet pohon)
+  for (let i = 0; i < 2; i++) {
     const a = (i / 3) * Math.PI * 2 + rng() * 0.6;
     g.add(tube(
       new THREE.Vector3(0, 2.4, 0),
@@ -38,7 +46,6 @@ function tree(x, z, s = 1) {
     [1.15, 3.9, 0.4, 1.3, 1.0, 1.3],
     [-1.1, 4.0, -0.5, 1.25, 1.0, 1.2],
     [0.3, 5.2, -0.9, 1.3, 1.05, 1.3],
-    [-0.4, 3.6, 1.1, 1.1, 0.9, 1.1],
   ];
   for (const [cx, cy, cz, sx, sy, sz] of clusters) {
     const c = new THREE.Mesh(icoGeo, leafMats[Math.floor(rng() * leafMats.length)]);
@@ -86,15 +93,8 @@ function palm(x, z, s = 1) {
 function lamp(x, z, ry = 0) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
   g.add(cyl(MAT.dark, 0.16, 0.26, 0.6, 0, 0.3, 0, 9)); // dudukan melebar
-  // tiang melengkung mulus (tube mengikuti kurva), bukan batang lurus + lengan patah
-  const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.3, 0),
-    new THREE.Vector3(0, 3.2, 0),
-    new THREE.Vector3(0.1, 4.9, 0),
-    new THREE.Vector3(0.8, 5.5, 0),
-    new THREE.Vector3(1.7, 5.6, 0),
-  ]);
-  const pole = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.075, 7), MAT.dark);
+  // tiang melengkung mulus — geometri bersama (lampPoleGeo), dibangun sekali
+  const pole = new THREE.Mesh(lampPoleGeo, MAT.dark);
   pole.castShadow = true;
   g.add(pole);
   const housing = box(MAT.dark, 0.85, 0.14, 0.36, 1.85, 5.62, 0);

@@ -78,12 +78,13 @@ export const sphGeo = new THREE.SphereGeometry(1, 10, 8);
 export function box(mat, sx, sy, sz, x, y, z, ry = 0) {
   const m = new THREE.Mesh(boxGeo, mat);
   m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.rotation.y = ry;
-  m.castShadow = true; m.receiveShadow = true;
+  // Optimasi: lempeng tipis (kurb, rel, slat bangku) tidak ikut mengisi shadow map
+  m.castShadow = sy >= 0.5; m.receiveShadow = true;
   return m;
 }
 export function cyl(mat, r1, r2, h, x, y, z, seg = 12) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), mat);
-  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+  m.position.set(x, y, z); m.castShadow = h >= 2.5; m.receiveShadow = true;
   return m;
 }
 
@@ -124,25 +125,27 @@ const grassTex = surfaceTexture("#4c8a3f", ["#5da34e", "#3c7031", "#6cb35c", "#2
 const parkTex = surfaceTexture("#3f8a3a", ["#4fa044", "#33722d", "#5cae52", "#28591f"], { repeat: 16, strokes: 1600 });
 const stoneTex = surfaceTexture("#cfc8b8", ["#ddd6c6", "#bcb3a0", "#a89e88"], { repeat: 6, tile: 1 });
 
+// Material kota pakai Lambert (jauh lebih murah dari Standard) — objek hero
+// seperti cat mobil tetap Standard di vehicles.js.
 const MAT = {
-  asphalt: new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 1 }),
-  sidewalk: new THREE.MeshStandardMaterial({ map: sidewalkTex, roughness: 1 }),
-  grass: new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }),
-  parkGrass: new THREE.MeshStandardMaterial({ map: parkTex, roughness: 1 }),
-  cityFloor: new THREE.MeshStandardMaterial({ map: sidewalkTex, color: 0x9aa0a6, roughness: 1 }),
-  stone: new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.9 }),
-  white: new THREE.MeshStandardMaterial({ color: 0xf5f2ea, roughness: 0.85 }),
+  asphalt: new THREE.MeshLambertMaterial({ map: asphaltTex }),
+  sidewalk: new THREE.MeshLambertMaterial({ map: sidewalkTex }),
+  grass: new THREE.MeshLambertMaterial({ map: grassTex }),
+  parkGrass: new THREE.MeshLambertMaterial({ map: parkTex }),
+  cityFloor: new THREE.MeshLambertMaterial({ map: sidewalkTex, color: 0x9aa0a6 }),
+  stone: new THREE.MeshLambertMaterial({ map: stoneTex }),
+  white: new THREE.MeshLambertMaterial({ color: 0xf5f2ea }),
   gold: new THREE.MeshStandardMaterial({ color: 0xffb703, roughness: 0.35, metalness: 0.7, emissive: 0x694d00 }),
   bronze: new THREE.MeshStandardMaterial({ color: 0x8a6a35, roughness: 0.45, metalness: 0.65 }),
-  dark: new THREE.MeshStandardMaterial({ color: 0x22262d, roughness: 0.9 }),
-  trunk: new THREE.MeshStandardMaterial({ color: 0x6d4c2f, roughness: 1 }),
-  leaf: new THREE.MeshStandardMaterial({ color: 0x2f7d32, roughness: 1, flatShading: true }),
-  leaf2: new THREE.MeshStandardMaterial({ color: 0x43a047, roughness: 1, flatShading: true }),
-  leaf3: new THREE.MeshStandardMaterial({ color: 0x1e6b34, roughness: 1, flatShading: true }),
-  water: new THREE.MeshStandardMaterial({ color: 0x35a7e8, roughness: 0.25, transparent: true, opacity: 0.82 }),
+  dark: new THREE.MeshLambertMaterial({ color: 0x22262d }),
+  trunk: new THREE.MeshLambertMaterial({ color: 0x6d4c2f }),
+  leaf: new THREE.MeshLambertMaterial({ color: 0x2f7d32, flatShading: true }),
+  leaf2: new THREE.MeshLambertMaterial({ color: 0x43a047, flatShading: true }),
+  leaf3: new THREE.MeshLambertMaterial({ color: 0x1e6b34, flatShading: true }),
+  water: new THREE.MeshLambertMaterial({ color: 0x35a7e8, transparent: true, opacity: 0.82 }),
   lampHead: new THREE.MeshStandardMaterial({ color: 0xfff2b0, emissive: 0xffdf7a, emissiveIntensity: 1.6 }),
-  red: new THREE.MeshStandardMaterial({ color: 0xd90429, roughness: 0.8 }),
-  roofDark: new THREE.MeshStandardMaterial({ color: 0x4a3226, roughness: 1 }),
+  red: new THREE.MeshLambertMaterial({ color: 0xd90429 }),
+  roofDark: new THREE.MeshLambertMaterial({ color: 0x4a3226 }),
 };
 
 const bTextures = [
@@ -152,11 +155,11 @@ const bTextures = [
   buildingTexture("#7d5a4f", "#33231e", 0.18, 6, 8, rng),
   buildingTexture("#496b7a", "#16222a", 0.3, 8, 12, rng),
 ];
-const bMats = bTextures.map(t => new THREE.MeshStandardMaterial({ map: t, roughness: 0.92 }));
-const aptMat = new THREE.MeshStandardMaterial({
-  map: buildingTexture("#cbb9a0", "#39424f", 0.35, 7, 11, rng), roughness: 0.9
+const bMats = bTextures.map(t => new THREE.MeshLambertMaterial({ map: t }));
+const aptMat = new THREE.MeshLambertMaterial({
+  map: buildingTexture("#cbb9a0", "#39424f", 0.35, 7, 11, rng)
 });
-const glassMat = new THREE.MeshStandardMaterial({ color: 0x7fc4dd, roughness: 0.15, metalness: 0.4 });
+const glassMat = new THREE.MeshLambertMaterial({ color: 0x7fc4dd });
 
   return { MAT, bMats, aptMat, glassMat };
 }
@@ -164,7 +167,7 @@ const glassMat = new THREE.MeshStandardMaterial({ color: 0x7fc4dd, roughness: 0.
 export function addSign(parent, text, bg, fg, w, h, x, y, z, ry = 0, sub = "") {
   const tex = signTexture(text, bg, fg, sub);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
-    new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.7 }));
+    new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55 }));
   m.position.set(x, y, z); m.rotation.y = ry;
   parent.add(m);
   return m;

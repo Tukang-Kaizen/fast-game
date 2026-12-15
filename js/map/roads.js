@@ -9,6 +9,10 @@ export function buildRoads(ctx) {
   const { scene, MAT, registerStream, addCollider, circleColliders } = ctx;
 // ---------- jalan ----------
 const roads = []; // {minX,maxX,minZ,maxZ} untuk cek on-road
+// Geometri & material marka dipakai bersama semua segmen (hemat memori GPU)
+const dashMat = new THREE.MeshLambertMaterial({ color: 0xf5f5f0 });
+const dashGeoX = new THREE.PlaneGeometry(3.2, 0.35);
+const dashGeoZ = new THREE.PlaneGeometry(0.35, 3.2);
 function road(cx, cz, w, d) {
   // Jalan dipecah jadi segmen ~44m supaya bisa di-stream per arah kamera:
   // segmen di belakang kamera di-unload, yang di depan baru di-load.
@@ -44,10 +48,9 @@ function road(cx, cz, w, d) {
       scene.add(mh); registerStream(mh, mh.position.x, mh.position.z, 3, 0);
     }
   }
-  // marka tengah (per garis, ikut ter-stream)
-  const dashMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f0, roughness: 0.8 });
+  // marka tengah (per garis, ikut ter-stream; geometri dummy dipakai bersama)
   for (let s = -len / 2 + 5; s < len / 2 - 4; s += 8) {
-    const dash = new THREE.Mesh(new THREE.PlaneGeometry(alongX ? 3.2 : 0.35, alongX ? 0.35 : 3.2), dashMat);
+    const dash = new THREE.Mesh(alongX ? dashGeoX : dashGeoZ, dashMat);
     dash.rotation.x = -Math.PI / 2;
     dash.position.set(alongX ? cx + s : cx, 0.055, alongX ? cz : cz + s);
     scene.add(dash);
