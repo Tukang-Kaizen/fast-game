@@ -202,7 +202,8 @@ export function createUI(handlers = {}) {
         <b>E</b> Masuk/keluar kendaraan, makan, kerja, beli, tidur<br>
         <b>F</b> Nyuri kendaraan &nbsp;•&nbsp; copet pejalan kaki (dekat NPC)<br>
         <b>Spasi</b> Lompat / rem tangan saat nyetir<br>
-        <b>H</b> Klakson &nbsp;•&nbsp; <b>C</b> Ganti kamera (dekat/jauh)<br>
+        <b>H</b> Klakson &nbsp;•&nbsp; <b>C</b> Ganti jarak kamera (dekat/jauh)<br>
+        <b>V</b> Mode kamera: Auto (ikut kendaraan) → Bebas (arah putar sendiri) → Fly (terbang bebas WASD + Spasi naik + C turun)<br>
         <b>Mouse drag</b> Putar kamera &nbsp;•&nbsp; <b>Scroll</b> Zoom kamera
       </div>
       <p style="color:var(--muted);line-height:1.75;margin-top:12px;font-size:13.5px">
@@ -224,7 +225,7 @@ export function createUI(handlers = {}) {
   }
 
   // ---------- Minimap ----------
-  const WORLD = 680;
+  const WORLD = 1080; // map diperluas: -540..540
   function mapPt(x, z, w, h) {
     return [((x + WORLD / 2) / WORLD) * w, ((z + WORLD / 2) / WORLD) * h];
   }
@@ -246,6 +247,15 @@ export function createUI(handlers = {}) {
     a = mapPt(190, -110, w, h); b = mapPt(190, 230, w, h);
     mm.moveTo(a[0], a[1]); mm.lineTo(b[0], b[1]);
     a = mapPt(-270, 230, w, h); b = mapPt(310, 230, w, h);
+    mm.moveTo(a[0], a[1]); mm.lineTo(b[0], b[1]);
+    // ring luar map perluasan (Gambir-Kuningan-Glodok-Matraman)
+    a = mapPt(-430, -330, w, h); b = mapPt(430, -330, w, h);
+    mm.moveTo(a[0], a[1]); mm.lineTo(b[0], b[1]);
+    a = mapPt(-430, 370, w, h); b = mapPt(430, 370, w, h);
+    mm.moveTo(a[0], a[1]); mm.lineTo(b[0], b[1]);
+    a = mapPt(-430, -330, w, h); b = mapPt(-430, 370, w, h);
+    mm.moveTo(a[0], a[1]); mm.lineTo(b[0], b[1]);
+    a = mapPt(430, -330, w, h); b = mapPt(430, 370, w, h);
     mm.moveTo(a[0], a[1]); mm.lineTo(b[0], b[1]);
     // loop Monas
     mm.strokeRect(...mapPt(-232, -232, w, h), ...[((280) / WORLD) * w, ((160) / WORLD) * h]);

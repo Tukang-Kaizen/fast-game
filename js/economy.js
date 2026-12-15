@@ -78,6 +78,20 @@ export const PROPERTIES = [
     price: 35000000,
     desc: "Rumah sultan Menteng. Halaman luas, garasi mobil.",
   },
+  {
+    id: "apt-kuningan",
+    name: "Apartemen Kuningan Skyline",
+    type: "Apartemen",
+    price: 22000000,
+    desc: "Di segitiga emas Kuningan, dekat flyover & mall baru.",
+  },
+  {
+    id: "rumah-kemayoran",
+    name: "Rumah Kemayoran Asri",
+    type: "Rumah",
+    price: 32000000,
+    desc: "Dekat Stasiun Gambir & Kemayoran, lingkungan tenang.",
+  },
 ];
 
 // Kendaraan yang bisa dibeli di showroom (spawn di depan showroom).

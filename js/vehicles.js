@@ -46,16 +46,46 @@ function tubeBetween(a, b, r, mat) {
 }
 
 function makeWheel(radius, width, tireMat, hubMat) {
+  // ban torus + pelek cakram + jeruji palang (bukan silinder pejal)
   const pivot = new THREE.Group();
   pivot.rotation.order = "YXZ";
-  const wheel = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 16), tireMat);
-  wheel.rotation.z = Math.PI / 2; wheel.castShadow = true;
-  pivot.add(wheel);
+  const tube = width * 0.48;
+  const tire = new THREE.Mesh(new THREE.TorusGeometry(radius - tube, tube, 10, 22), tireMat);
+  tire.rotation.y = Math.PI / 2; tire.castShadow = true;
+  pivot.add(tire);
   if (hubMat) {
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.45, radius * 0.45, width + 0.04, 10), hubMat);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.66, radius * 0.66, width * 0.45, 18), hubMat);
+    rim.rotation.z = Math.PI / 2; pivot.add(rim);
+    for (let i = 0; i < 3; i++) {
+      const spoke = bx(hubMat, width * 0.62, radius * 1.25, 0.055, 0, 0, 0);
+      spoke.rotation.x = (i / 3) * Math.PI;
+      pivot.add(spoke);
+    }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.2, radius * 0.2, width + 0.05, 10), hubMat);
     hub.rotation.z = Math.PI / 2; pivot.add(hub);
   }
   return pivot;
+}
+
+// Bodi kendaraan diekstrusi dari profil samping asli (kap miring, kaca miring,
+// atap) dengan bevel kecil — jauh dari kesan tumpukan kotak.
+// points: [[bujur (depan +), tinggi], ...] membentuk satu loop tertutup.
+function extrudeProfile(points, width, mat, bevel = 0.05) {
+  const shape = new THREE.Shape();
+  shape.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) shape.lineTo(points[i][0], points[i][1]);
+  shape.closePath();
+  const depth = Math.max(0.06, width - bevel * 2);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, steps: 1,
+  });
+  geo.rotateY(-Math.PI / 2); // sumbu ekstrusi (Z) -> lebar kendaraan (X), profil -> bujur (Z)
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  geo.translate(-(bb.min.x + bb.max.x) / 2, 0, 0);
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
 }
 
 function buildCarBody(type, color) {
@@ -83,75 +113,183 @@ function buildCarBody(type, color) {
     });
   }
 
+  function addSedanBody() {
+    // bodi bawah: profil samping dengan kap depan menurun & bagasi belakang
+    g.add(extrudeProfile(
+      [[-2.15, 0.38], [-2.12, 0.92], [-1.35, 1.0], [1.1, 0.98], [1.92, 0.88], [2.18, 0.64], [2.1, 0.38]],
+      1.82, paint, 0.06));
+    // kabin kaca: kaca depan & belakang miring mengikuti profil
+    g.add(extrudeProfile(
+      [[-1.32, 0.96], [-0.92, 1.44], [-0.2, 1.51], [0.7, 1.49], [1.16, 0.98]],
+      1.6, glass, 0.05));
+    // panel atap sewarna bodi
+    g.add(extrudeProfile(
+      [[-0.88, 1.46], [-0.18, 1.55], [0.66, 1.52], [0.8, 1.45], [-0.74, 1.42]],
+      1.64, paint, 0.035));
+    // rok samping gelap + lengkung roda (cakram gelap di belakang roda)
+    g.add(bx(dark, 1.8, 0.2, 2.5, 0, 0.42, 0));
+    for (const sx of [-1, 1]) for (const sz of [-1.45, 1.45]) {
+      const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.07, 18), dark);
+      arch.rotation.z = Math.PI / 2;
+      arch.position.set(sx * 0.93, 0.42, sz);
+      g.add(arch);
+    }
+    // grille + bumper depan/belakang + plat nomor
+    g.add(bx(dark, 1.05, 0.18, 0.08, 0, 0.74, 2.19));
+    g.add(bx(dark, 1.8, 0.26, 0.3, 0, 0.5, 2.08));
+    g.add(bx(dark, 1.8, 0.26, 0.3, 0, 0.5, -2.08));
+    g.add(bx(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 }), 0.52, 0.17, 0.05, 0, 0.52, 2.24));
+    // handle pintu & spion
+    for (const sx of [-1, 1]) {
+      g.add(bx(dark, 0.04, 0.05, 0.22, sx * 0.94, 1.04, 0.55));
+      g.add(bx(dark, 0.04, 0.05, 0.22, sx * 0.94, 1.04, -0.45));
+      const stalk = tubeBetween(new THREE.Vector3(sx * 0.82, 1.18, 0.78), new THREE.Vector3(sx * 1.02, 1.3, 0.82), 0.03, paint);
+      g.add(stalk);
+      const mir = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), paint);
+      mir.scale.set(0.05, 0.11, 0.19); mir.position.set(sx * 1.04, 1.32, 0.82);
+      mir.castShadow = true; g.add(mir);
+    }
+    // lampu belakang merah pipih
+    const tailMat = new THREE.MeshStandardMaterial({ color: 0xff2a2a, emissive: 0xcc1111, emissiveIntensity: 1.2 });
+    for (const sx of [-1, 1]) {
+      const tl = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), tailMat);
+      tl.scale.set(0.3, 0.11, 0.07); tl.position.set(sx * 0.62, 0.86, -2.16);
+      g.add(tl);
+    }
+  }
+
   if (type === "mobil" || type === "polisi") {
-    g.add(bx(paint, 1.85, 0.62, 4.3, 0, 0.72, 0));
-    g.add(bx(paint, 1.7, 0.45, 2.1, 0, 1.22, -0.25));
-    g.add(bx(glass, 1.62, 0.5, 1.9, 0, 1.24, -0.22));
-    g.add(bx(paint, 1.75, 0.14, 2.0, 0, 1.52, -0.25));
-    g.add(bx(dark, 1.7, 0.28, 0.35, 0, 0.55, 2.1));
-    g.add(bx(dark, 1.7, 0.28, 0.35, 0, 0.55, -2.1));
-    headlights(0.6, 0.6, 0.85, 2.16);
+    addSedanBody();
+    headlights(0.62, 0.62, 0.82, 2.14);
     addWheels(0.88, 1.45, 4.3, 0.37);
     if (type === "polisi") {
-      g.add(bx(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }), 1.87, 0.4, 4.32, 0, 0.75, 0));
-      const lightBar = bx(new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x2563eb, emissiveIntensity: 1.6 }), 1.3, 0.22, 0.4, 0, 1.72, -0.25);
-      g.add(lightBar);
+      const whitePaint = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+      for (const sx of [-1, 1]) g.add(bx(whitePaint, 0.05, 0.44, 2.5, sx * 0.96, 0.8, -0.1));
+      // light bar: dua kubah lampu merah & biru di atas atap
+      g.add(bx(dark, 1.25, 0.12, 0.38, 0, 1.62, -0.1));
+      for (const [sx, col, em] of [[-0.32, 0xff2a2a, 0xdd1111], [0.32, 0x2563eb, 0x1144dd]]) {
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8),
+          new THREE.MeshStandardMaterial({ color: col, emissive: em, emissiveIntensity: 1.7 }));
+        dome.scale.set(0.3, 0.16, 0.2); dome.position.set(sx, 1.72, -0.1);
+        g.add(dome);
+      }
       const sign = signPanel("POLISI", "#172554", "#ffffff", 1.5, 0.38);
-      sign.position.set(0.94, 0.8, 0); sign.rotation.y = Math.PI / 2; g.add(sign);
-      const sign2 = sign.clone(); sign2.position.x = -0.94; sign2.rotation.y = -Math.PI / 2; g.add(sign2);
+      sign.position.set(0.99, 0.82, -0.1); sign.rotation.y = Math.PI / 2; g.add(sign);
+      const sign2 = sign.clone(); sign2.position.x = -0.99; sign2.rotation.y = -Math.PI / 2; g.add(sign2);
     }
   } else if (type === "taxi") {
-    g.add(bx(paint, 1.85, 0.62, 4.3, 0, 0.72, 0));
-    g.add(bx(glass, 1.64, 0.55, 2.2, 0, 1.26, -0.2));
-    g.add(bx(paint, 1.78, 0.14, 2.2, 0, 1.6, -0.2));
-    headlights(0.6, 0.6, 0.85, 2.16);
+    addSedanBody();
+    headlights(0.62, 0.62, 0.82, 2.14);
     addWheels(0.88, 1.45, 4.3, 0.37);
-    // garis catur di samping
-    const chk = new THREE.MeshStandardMaterial({ color: 0x111827 });
-    for (let i = 0; i < 6; i++) {
-      g.add(bx(chk, 0.03, 0.18, 0.34, 0.94, 0.72, -1.4 + i * 0.5));
-      g.add(bx(chk, 0.03, 0.18, 0.34, -0.94, 0.72, -1.4 + i * 0.5));
+    // garis catur hitam-putih di samping bodi
+    const chkB = new THREE.MeshStandardMaterial({ color: 0x111827 });
+    const chkW = new THREE.MeshStandardMaterial({ color: 0xf8fafc });
+    for (let i = 0; i < 7; i++) {
+      const m = i % 2 ? chkW : chkB;
+      g.add(bx(m, 0.04, 0.2, 0.36, 0.97, 0.74, -1.5 + i * 0.5));
+      g.add(bx(m, 0.04, 0.2, 0.36, -0.97, 0.74, -1.5 + i * 0.5));
     }
-    const top = bx(new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2b0, emissiveIntensity: 0.8 }), 0.95, 0.3, 0.45, 0, 1.82, -0.2);
+    // tanda taksi atap: kubah pipih menyala + tulisan samping
+    const top = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2b0, emissiveIntensity: 0.85 }));
+    top.scale.set(0.52, 0.2, 0.26); top.position.set(0, 1.74, -0.1); top.castShadow = true;
     g.add(top);
     const sign = signPanel("TAKSI", "#111827", "#ffd60a", 0.9, 0.24);
-    sign.position.set(0.49, 1.82, -0.2); sign.rotation.y = Math.PI / 2; g.add(sign);
-    const sign2 = sign.clone(); sign2.position.x = -0.49; sign2.rotation.y = -Math.PI / 2; g.add(sign2);
+    sign.position.set(0.53, 1.75, -0.1); sign.rotation.y = Math.PI / 2; g.add(sign);
+    const sign2 = sign.clone(); sign2.position.x = -0.53; sign2.rotation.y = -Math.PI / 2; g.add(sign2);
   } else if (type === "angkot") {
     const green = new THREE.MeshStandardMaterial({ color: color ?? 0x16a34a, roughness: 0.5, metalness: 0.3 });
     const cream = new THREE.MeshStandardMaterial({ color: 0xf3ead2, roughness: 0.6 });
-    g.add(bx(green, 1.9, 1.05, 4.6, 0, 1.0, 0));
-    g.add(bx(cream, 1.94, 0.55, 4.64, 0, 1.78, 0));
-    g.add(bx(glass, 1.8, 0.62, 3.9, 0, 1.45, -0.25));
-    g.add(bx(dark, 1.8, 0.3, 0.4, 0, 0.5, 2.32));
-    g.add(bx(dark, 1.8, 0.28, 0.35, 0, 0.5, -2.3));
-    headlights(0.65, 0.65, 0.95, 2.32);
+    const lightGlass = new THREE.MeshStandardMaterial({ color: 0x9fd4e8, roughness: 0.2, metalness: 0.3 });
+    // bodi van satu profil: belakang tegak, atap datar, kaca depan miring ke hidung pendek
+    g.add(extrudeProfile(
+      [[-2.3, 0.4], [-2.32, 1.82], [-2.08, 2.02], [1.02, 2.05], [1.6, 1.3], [2.16, 1.06], [2.3, 0.68], [2.26, 0.4]],
+      1.9, green, 0.07));
+    // strip atas krem mengikuti profil atap
+    g.add(extrudeProfile(
+      [[-2.31, 1.58], [-2.32, 1.84], [-2.06, 2.04], [1.0, 2.07], [1.28, 1.6]],
+      1.94, cream, 0.04));
+    // pita kaca samping + kaca depan miring + garis kuning pemisah trayek
+    for (const sx of [-1, 1]) {
+      g.add(bx(lightGlass, 0.05, 0.52, 3.3, sx * 0.98, 1.52, -0.45));
+      g.add(bx(new THREE.MeshStandardMaterial({ color: 0xffd60a, roughness: 0.6 }), 0.04, 0.07, 3.6, sx * 0.98, 1.18, -0.35));
+      // lengkung roda gelap
+      for (const sz of [-1.55, 1.55]) {
+        const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.07, 18), dark);
+        arch.rotation.z = Math.PI / 2; arch.position.set(sx * 0.96, 0.44, sz);
+        g.add(arch);
+      }
+    }
+    const windshield = bx(lightGlass, 1.68, 0.78, 0.06, 0, 1.62, 1.34);
+    windshield.rotation.x = 0.68; g.add(windshield);
+    g.add(bx(dark, 1.8, 0.3, 0.35, 0, 0.48, 2.28));
+    g.add(bx(dark, 1.8, 0.3, 0.35, 0, 0.48, -2.28));
+    g.add(bx(dark, 1.05, 0.16, 0.08, 0, 0.92, 2.28));
+    headlights(0.66, 0.66, 0.98, 2.3);
     addWheels(0.9, 1.55, 4.6, 0.38);
     const sign = signPanel("ANGKOT 08", "#14532d", "#ffd60a", 1.7, 0.42);
-    sign.position.set(0, 1.95, 2.34); g.add(sign);
+    sign.position.set(0, 2.14, 1.12); sign.rotation.x = -0.35; g.add(sign);
     const roofSign = signPanel("MENTENG–HI", "#111827", "#ffffff", 1.6, 0.35);
-    roofSign.position.set(0, 2.22, 0.6); roofSign.rotation.x = -0.15; g.add(roofSign);
+    roofSign.position.set(0, 2.26, 0.35); roofSign.rotation.x = -0.12; g.add(roofSign);
   }
   return { group: g, wheels, frontPivots };
 }
 
 function buildMotor(color) {
   const g = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.4 });
+  const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.45 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.8 });
   const tire = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 1 });
   const chrome = new THREE.MeshStandardMaterial({ color: 0xd7dde6, roughness: 0.25, metalness: 0.8 });
-  g.add(bx(paint, 0.42, 0.4, 1.15, 0, 0.62, -0.35));          // bodi belakang
-  g.add(bx(dark, 0.4, 0.16, 0.75, 0, 0.9, -0.5));              // jok
-  g.add(bx(paint, 0.36, 0.45, 0.22, 0, 0.95, 0.55));           // tameng depan
-  g.add(bx(dark, 0.34, 0.18, 0.5, 0, 0.38, 0.25));             // dek kaki
-  const fork = tubeBetween(new THREE.Vector3(0, 1.15, 0.55), new THREE.Vector3(0, 0.34, 0.85), 0.05, chrome); g.add(fork);
-  const bar = tubeBetween(new THREE.Vector3(-0.3, 1.28, 0.5), new THREE.Vector3(0.3, 1.28, 0.5), 0.035, chrome); g.add(bar);
-  const hl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8),
+  const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  // fairing depan diekstrusi mengikuti profil tameng motor matic
+  g.add(extrudeProfile(
+    [[-0.98, 0.42], [-0.92, 0.82], [-0.4, 0.94], [0.3, 0.8], [0.58, 1.08], [0.76, 1.02], [0.78, 0.68], [0.66, 0.42]],
+    0.38, paint, 0.045));
+  // tangki membulat (ellipsoid pipih) + jok step memanjang
+  const tank = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), paint);
+  tank.scale.set(0.21, 0.17, 0.44); tank.position.set(0, 0.92, -0.08); tank.castShadow = true; g.add(tank);
+  const seat = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), dark);
+  seat.scale.set(0.2, 0.1, 0.42); seat.position.set(0, 0.97, -0.55); seat.castShadow = true; g.add(seat);
+  // dek kaki karet, blok mesin membulat, knalpot chrome ke belakang
+  g.add(bx(dark, 0.36, 0.08, 0.55, 0, 0.36, 0.22));
+  const engine = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), dark);
+  engine.scale.set(0.19, 0.2, 0.3); engine.position.set(0, 0.48, -0.05); engine.castShadow = true; g.add(engine);
+  g.add(tubeBetween(V3(0.16, 0.4, 0.05), V3(0.19, 0.52, -0.7), 0.045, chrome));
+  const muffler = cylMesh(0.085, 0.095, 0.5, chrome, 0.2, 0.53, -0.78);
+  g.add(muffler);
+  function cylMesh(r1, r2, h, mat, x, y, z) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, 12), mat);
+    m.rotation.x = Math.PI / 2; m.position.set(x, y, z); m.castShadow = true;
+    return m;
+  }
+  // garpu depan ganda + setang + handgrip + spion bertangkai
+  for (const sx of [-0.07, 0.07]) {
+    g.add(tubeBetween(V3(sx, 1.18, 0.52), V3(sx, 0.34, 0.85), 0.032, chrome));
+  }
+  g.add(tubeBetween(V3(-0.32, 1.3, 0.48), V3(0.32, 1.3, 0.48), 0.032, chrome));
+  for (const sx of [-1, 1]) {
+    g.add(tubeBetween(V3(sx * 0.24, 1.3, 0.48), V3(sx * 0.36, 1.3, 0.48), 0.045, dark));
+    g.add(tubeBetween(V3(sx * 0.3, 1.32, 0.48), V3(sx * 0.42, 1.52, 0.44), 0.018, chrome));
+    const mir = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), chrome);
+    mir.scale.set(0.15, 0.1, 0.035); mir.position.set(sx * 0.44, 1.55, 0.44);
+    g.add(mir);
+  }
+  // lampu utama lonjong + lampu rem belakang
+  const hl = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10),
     new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffedb0, emissiveIntensity: 2 }));
-  hl.position.set(0, 1.05, 0.68); g.add(hl);
+  hl.scale.set(0.14, 0.11, 0.09); hl.position.set(0, 1.04, 0.72); g.add(hl);
+  const tl = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xff2a2a, emissive: 0xcc1111, emissiveIntensity: 1.3 }));
+  tl.scale.set(0.13, 0.08, 0.06); tl.position.set(0, 0.84, -0.98); g.add(tl);
+  // spakbor depan mengikuti lengkung roda
+  const fender = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.055, 8, 16, Math.PI * 0.85), paint);
+  fender.rotation.y = Math.PI / 2;
+  fender.position.set(0, 0.36, 0.85);
+  fender.castShadow = true;
+  g.add(fender);
   const wheels = [], frontPivots = [];
-  const wf = makeWheel(0.34, 0.13, tire, chrome); wf.position.set(0, 0.34, 0.85); g.add(wf);
+  const wf = makeWheel(0.34, 0.12, tire, chrome); wf.position.set(0, 0.34, 0.85); g.add(wf);
   const wr = makeWheel(0.34, 0.16, tire, chrome); wr.position.set(0, 0.34, -0.8); g.add(wr);
   wheels.push({ pivot: wf, r: 0.34 }, { pivot: wr, r: 0.34 });
   frontPivots.push(wf);
@@ -173,7 +311,14 @@ function buildBicycle(color) {
   g.add(tubeBetween(bottom, headTop, 0.028, frame));
   g.add(tubeBetween(headTop, frontAxle, 0.024, chrome));
   g.add(tubeBetween(V(-0.24, 1.05, 0.4), V(0.24, 1.05, 0.4), 0.025, chrome));
-  g.add(bx(dark, 0.24, 0.07, 0.3, 0, 1.0, -0.3));
+  // grip setang + sadel ellipsoid + rantai & gir bawah
+  for (const sx of [-1, 1]) g.add(tubeBetween(V(sx * 0.17, 1.05, 0.4), V(sx * 0.26, 1.05, 0.4), 0.032, dark));
+  const saddle = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), dark);
+  saddle.scale.set(0.13, 0.05, 0.17); saddle.position.set(0, 1.01, -0.3); saddle.castShadow = true; g.add(saddle);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.02, 8, 18), chrome);
+  ring.rotation.y = Math.PI / 2; ring.position.set(0.05, 0.42, 0.02); g.add(ring);
+  g.add(tubeBetween(V(0.05, 0.5, -0.05), V(0.05, 0.47, -0.5), 0.012, dark));
+  g.add(tubeBetween(V(0.05, 0.34, -0.03), V(0.05, 0.31, -0.5), 0.012, dark));
   const wheels = [], frontPivots = [];
   function bikeWheel(z, isFront) {
     const pivot = new THREE.Group(); pivot.rotation.order = "YXZ"; pivot.position.set(0, 0.36, z);
@@ -181,7 +326,18 @@ function buildBicycle(color) {
     torus.rotation.y = Math.PI / 2; torus.castShadow = true; pivot.add(torus);
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8), chrome);
     hub.rotation.z = Math.PI / 2; pivot.add(hub);
+    // jeruji: 3 palang chrome melintasi roda
+    for (let i = 0; i < 3; i++) {
+      const sp = bx(chrome, 0.018, 0.64, 0.018, 0, 0, 0);
+      sp.rotation.x = (i / 3) * Math.PI;
+      pivot.add(sp);
+    }
     g.add(pivot);
+    // spakbor lengkung diam (tidak ikut berputar)
+    const guard = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.022, 6, 16, Math.PI * 0.9), frame);
+    guard.rotation.y = Math.PI / 2;
+    guard.position.set(0, 0.36, z);
+    g.add(guard);
     wheels.push({ pivot, r: 0.34 });
     if (isFront) frontPivots.push(pivot);
   }
@@ -340,10 +496,10 @@ export class Vehicle {
                     collideCircles(this.pos, spec.radius, (ctx.vehicleCircles || []).filter(c => this.mode !== "traffic" || !this.circle));
     // batas kota
     let hitWall = false;
-    if (this.pos.x < -328) { this.pos.x = -328; hitWall = true; }
-    if (this.pos.x > 328) { this.pos.x = 328; hitWall = true; }
-    if (this.pos.z < -328) { this.pos.z = -328; hitWall = true; }
-    if (this.pos.z > 328) { this.pos.z = 328; hitWall = true; }
+    if (this.pos.x < -516) { this.pos.x = -516; hitWall = true; }
+    if (this.pos.x > 516) { this.pos.x = 516; hitWall = true; }
+    if (this.pos.z < -516) { this.pos.z = -516; hitWall = true; }
+    if (this.pos.z > 516) { this.pos.z = 516; hitWall = true; }
     if ((hitBox || hitWall) && Math.abs(this.speed) > 4 && ctx.onBump) {
       ctx.onBump(Math.abs(this.speed));
     }
@@ -427,6 +583,24 @@ export function createFleet(scene) {
   // Polisi patroli
   const p1 = add("polisi", 0, 0, 0, 0x1d4ed8, "police"); p1.setTrafficRoute(monasLoop, 1);
   const p2 = add("polisi", 0, 0, 0, 0x1d4ed8, "police"); p2.setTrafficRoute(blockLoop, 2);
+
+  // ===== armada distrik perluasan =====
+  add("motor", -118, -322, 1.57, 0xd90429);    // Gambir
+  add("sepeda", -182, -316, 0.8, 0x374151);    // Gambir
+  add("mobil", -288, 176, -1.57, 0x0ea5a4);    // Tanah Abang (sisi jalan x=-300)
+  add("angkot", -292, 60, 0, 0x16a34a);        // Tanah Abang -> kota
+  add("taxi", 104, 356, -1.57, 0xffcf00);      // Kuningan
+  add("motor", 76, 348, 2.8, 0x111827);        // Kuningan
+  add("mobil", 422, -170, 0, 0xe5e7eb);        // Matraman timur
+  add("mobil", -422, 300, Math.PI, 0x7c3aed);  // barat jauh (seberang sungai)
+  add("sepeda", 288, -150, 2.2, 0x2563eb);     // Cikini
+  // lalu lintas ring luar: keliling Gambir -> Matraman -> Pancoran -> Glodok
+  const outerLoop = [
+    { x: -430, z: -330 }, { x: 430, z: -330 }, { x: 430, z: 370 }, { x: -430, z: 370 },
+  ];
+  const o1 = add("mobil", 0, 0, 0, 0x1d4ed8, "traffic"); o1.setTrafficRoute(outerLoop, 0);
+  const o2 = add("angkot", 0, 0, 0, 0x0284c7, "traffic"); o2.setTrafficRoute(outerLoop, 2);
+  const o3 = add("taxi", 0, 0, 0, 0xffcf00, "traffic"); o3.setTrafficRoute(outerLoop, 1);
 
   return { vehicles, playerBike };
 }

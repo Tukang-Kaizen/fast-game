@@ -41,7 +41,7 @@ const world = createWorld(scene);
 const fleet = createFleet(scene);
 const vehicles = fleet.vehicles;
 const player = createPlayer(scene, 90, 194);
-const peds = createPedestrians(scene, 26);
+const peds = createPedestrians(scene, 44);
 
 // interior rumah (dipakai semua properti milik pemain)
 const INTERIOR = { x: 600, z: 600, door: { x: 600, z: 605.5 }, bed: { x: 596, z: 596 } };
@@ -130,6 +130,38 @@ const keys = {};
 let ePressed = false, fPressed = false;
 let camYaw = 0, camPitch = 0.42, camDist = 10;
 let lastDragAt = -100;
+// Mode kamera: 0 Auto (ikut belakang kendaraan), 1 Bebas (posisi ikut pemain,
+// arah putar sendiri), 2 Fly (terbang bebas dengan WASD). Ganti pakai V.
+let camModeIdx = 0;
+const CAM_MODES = [
+  { id: "auto", label: "🎥 Kamera: Auto" },
+  { id: "bebas", label: "🎥 Kamera: Bebas" },
+  { id: "fly", label: "🎥 Kamera: Fly" },
+];
+const freePos = new THREE.Vector3(90, 14, 210);
+let flySpeed = 22;
+function setCamMode(idx, announce = true) {
+  camModeIdx = ((idx % CAM_MODES.length) + CAM_MODES.length) % CAM_MODES.length;
+  const mode = CAM_MODES[camModeIdx].id;
+  const btn = document.getElementById("btn-camera");
+  if (btn) btn.textContent = CAM_MODES[camModeIdx].label;
+  if (mode === "fly") freePos.copy(camera.position);
+  if (announce && started) {
+    ui.toast(mode === "auto"
+      ? "🎥 Kamera Auto: ngikut di belakang kendaraan."
+      : mode === "bebas"
+        ? "🎥 Kamera Bebas: posisi mengikuti kamu, arahnya putar sendiri pakai mouse drag."
+        : "🕊 Kamera Fly: WASD terbang bebas • Spasi naik • C turun • Shift ngebut • scroll atur kecepatan. V buat balik.", "gold");
+  }
+  return mode;
+}
+document.getElementById("btn-camera")?.addEventListener("click", () => setCamMode(camModeIdx + 1));
+function camLookDir(out) {
+  return out.set(
+    -Math.sin(camYaw) * Math.cos(camPitch),
+    -Math.sin(camPitch),
+    -Math.cos(camYaw) * Math.cos(camPitch));
+}
 window.addEventListener("keydown", (e) => {
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
@@ -137,7 +169,8 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyE") ePressed = true;
   if (e.code === "KeyF") fPressed = true;
   if (e.code === "KeyH" && started) sfxHorn();
-  if (e.code === "KeyC") camDist = camDist > 12 ? 6.5 : 16;
+  if (e.code === "KeyV" && started) setCamMode(camModeIdx + 1);
+  if (e.code === "KeyC" && CAM_MODES[camModeIdx].id !== "fly") camDist = camDist > 12 ? 6.5 : 16;
   if (e.code === "Escape" && ui.isModalOpen()) ui.closeModal();
 });
 window.addEventListener("keyup", (e) => { keys[e.code] = false; });
@@ -152,14 +185,20 @@ canvas.addEventListener("pointermove", (e) => {
   const dx = e.clientX - lastMX, dy = e.clientY - lastMY;
   lastMX = e.clientX; lastMY = e.clientY;
   camYaw -= dx * 0.005;
-  camPitch = clamp(camPitch + dy * 0.004, 0.06, 1.25);
+  camPitch = CAM_MODES[camModeIdx].id === "fly"
+    ? clamp(camPitch + dy * 0.004, -1.25, 1.4)
+    : clamp(camPitch + dy * 0.004, 0.06, 1.25);
   lastDragAt = elapsed;
 });
 canvas.addEventListener("pointerup", () => { dragging = false; });
 canvas.addEventListener("pointercancel", () => { dragging = false; });
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
-  camDist = clamp(camDist + Math.sign(e.deltaY) * 2.2, 3.5, 26);
+  if (CAM_MODES[camModeIdx].id === "fly") {
+    flySpeed = clamp(flySpeed - Math.sign(e.deltaY) * 6, 6, 90);
+  } else {
+    camDist = clamp(camDist + Math.sign(e.deltaY) * 2.2, 3.5, 26);
+  }
 }, { passive: false });
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -465,15 +504,19 @@ const DESTINATIONS = [
   { name: "Bengkel Pak Haji (Tenggara)", x: 238, z: 192 },
   { name: "Apartemen Sudirman", x: 138, z: 272 },
   { name: "Showroom Jakarta", x: 150, z: 256 },
+  { name: "Stasiun Gambir", x: -150, z: -322 },
+  { name: "Tanah Abang", x: -315, z: 160 },
+  { name: "Glodok (Daan Mogot)", x: -422, z: -80 },
+  { name: "Cikini", x: 292, z: -160 },
+  { name: "Kemayoran", x: 140, z: -322 },
+  { name: "Kuningan", x: 90, z: 362 },
+  { name: "Pancoran", x: 250, z: 362 },
+  { name: "Apartemen Kuningan", x: -88, z: 314 },
 ];
-const JOB_PICKUP = {
-  ojol: { x: 128, z: 178 },
-  kurir: { x: 52, z: 31 },
-  taxi: { x: 112, z: 268 },
-};
 function acceptJob(job) {
   if (mission) { ui.toast("Selesaikan kerjaan sekarang dulu ya.", "bad"); return; }
-  const from = JOB_PICKUP[job.id] || { x: player.pos.x, z: player.pos.z };
+  // titik ambil = posisi pemain saat mengambil kerjaan (Ojol HI/Gambir, taksi Sudirman/Kuningan, dll)
+  const from = { x: player.pos.x, z: player.pos.z };
   const options = DESTINATIONS.filter(d => dist2D(d.x, d.z, from.x, from.z) > 80);
   const dest = options[Math.floor(Math.random() * options.length)];
   const dist = Math.round(dist2D(from.x, from.z, dest.x, dest.z));
@@ -860,7 +903,7 @@ function loadSave() {
       vehicles.push(v);
       customVehicles.add(v);
     }
-    if (typeof d.x === "number" && typeof d.z === "number" && Math.abs(d.x) < 330 && Math.abs(d.z) < 330) {
+    if (typeof d.x === "number" && typeof d.z === "number" && Math.abs(d.x) < 540 && Math.abs(d.z) < 540) {
       player.pos.set(d.x, 0, d.z);
     }
     const nameInput = document.getElementById("input-name");
@@ -886,7 +929,12 @@ function startGame() {
   ui.setMoney(S.money);
   updateGoalChip();
   applyOwnedPropsToWorld();
-  camYaw = 0; camPitch = 0.42;
+  {
+    const yawP = parseFloat(new URLSearchParams(location.search).get("yaw"));
+    camYaw = Number.isFinite(yawP) ? yawP : 0;
+  }
+  camPitch = 0.42;
+  setCamMode(0, false);
   if (audioCtx?.state === "suspended") audioCtx.resume();
   sfxCash();
   const hasSave = !!localStorage.getItem(SAVE_KEY);
@@ -1030,7 +1078,15 @@ function updateCamera(dt, t) {
     return;
   }
   if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }
-  if (currentVehicle && Math.abs(currentVehicle.speed) > 5 && elapsed - lastDragAt > 2.5) {
+  const camMode = CAM_MODES[camModeIdx].id;
+  if (camMode === "fly") {
+    camera.position.copy(freePos);
+    const look = camLookDir(new THREE.Vector3());
+    camera.lookAt(freePos.x + look.x * 12, freePos.y + look.y * 12, freePos.z + look.z * 12);
+    return;
+  }
+  // Auto: kamera mengejar belakang kendaraan. Bebas: yaw tidak disentuh (putar manual).
+  if (camMode === "auto" && currentVehicle && Math.abs(currentVehicle.speed) > 5 && elapsed - lastDragAt > 2.5) {
     camYaw = angleLerp(camYaw, currentVehicle.heading + Math.PI, clamp(dt * 2.4, 0, 1));
   }
   const focusObj = currentVehicle || player;
@@ -1051,6 +1107,32 @@ function updateCamera(dt, t) {
     camera.position.y += rand(-1, 1) * camShake * 0.6;
   }
   camera.lookAt(focus.x, focus.y + 0.5, focus.z);
+}
+
+// Gerakan kamera Fly: WASD mengikuti arah pandang, Spasi naik, C/Control turun, Shift ngebut.
+const _flyLook = new THREE.Vector3();
+const _flyRight = new THREE.Vector3();
+function updateFly(dt, active) {
+  if (CAM_MODES[camModeIdx].id !== "fly") return;
+  camLookDir(_flyLook);
+  _flyRight.set(Math.cos(camYaw), 0, -Math.sin(camYaw));
+  if (active) {
+    const t = ui.touch;
+    const fwdIn = clamp(
+      ((keys.KeyW || keys.ArrowUp || t.fwd) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown || t.back) ? 1 : 0)
+      + (t.joyActive ? -t.joyY : 0), -1, 1);
+    const rightIn = clamp(
+      ((keys.KeyD || keys.ArrowRight || t.right) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft || t.left) ? 1 : 0)
+      + (t.joyActive ? t.joyX : 0), -1, 1);
+    const upIn = ((keys.Space || t.jump) ? 1 : 0) - ((keys.KeyC || keys.ControlLeft || keys.ControlRight) ? 1 : 0);
+    const speed = flySpeed * ((keys.ShiftLeft || keys.ShiftRight) ? 2.4 : 1);
+    freePos.addScaledVector(_flyLook, fwdIn * speed * dt);
+    freePos.addScaledVector(_flyRight, rightIn * speed * dt);
+    freePos.y += upIn * speed * dt;
+    freePos.x = clamp(freePos.x, -560, 560);
+    freePos.z = clamp(freePos.z, -560, 560);
+    freePos.y = clamp(freePos.y, 0.6, 220);
+  }
 }
 
 // ---------------- loop utama ----------------
@@ -1092,7 +1174,7 @@ function animate() {
   // input gerak
   const walkIn = readWalkInput();
   const driveIn = readDriveInput();
-  const canMove = started && !modalOpen && !S.busting && !S.collapsing;
+  const canMove = started && !modalOpen && !S.busting && !S.collapsing && CAM_MODES[camModeIdx].id !== "fly";
 
   if (currentVehicle) {
     const v = currentVehicle;
@@ -1161,7 +1243,7 @@ function animate() {
   }
 
   // dunia hidup
-  world.update(t);
+  world.update(t, camera); // streaming: load/unload objek sesuai arah kamera (POV)
   peds.update(dt);
 
   if (started) {
@@ -1184,6 +1266,7 @@ function animate() {
 
   const focusForSun = currentVehicle ? currentVehicle.pos : player.pos;
   updateSunAndClock(new THREE.Vector3(focusForSun.x, 0, focusForSun.z));
+  updateFly(dt, started && !modalOpen);
   updateCamera(dt, t);
 
   renderer.render(scene, camera);
@@ -1201,6 +1284,15 @@ if (window.matchMedia("(pointer:coarse)").matches) ui.showTouch(false); // tampi
     const yaw = parseFloat(params.get("yaw"));
     if (Number.isFinite(yaw)) camYaw = yaw;
     setTimeout(() => startGame(), 350);
+    const camParam = params.get("cam");
+    if (camParam === "fly" || camParam === "bebas") {
+      setTimeout(() => {
+        setCamMode(camParam === "fly" ? 2 : 1, false);
+        if (camParam === "fly") {
+          freePos.set(player.pos.x + Math.sin(camYaw) * 16, 9, player.pos.z + Math.cos(camYaw) * 16);
+        }
+      }, 500);
+    }
   }
 }
 animate();
