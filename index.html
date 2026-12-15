@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Jakarta Kota Kita 3D — Bundaran HI, Monas, Istana Negara</title>
+<meta name="description" content="Game 3D kota Jakarta: jalan kaki, naik & curi mobil/motor/sepeda/taksi/angkot, kerja ojol & kurir, beli rumah & apartemen di sekitar Bundaran HI, Monas, dan Istana Negara.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='50' fill='%23e70011'/><rect y='50' width='100' height='50' fill='white'/></svg>">
+<link rel="stylesheet" href="css/style.css">
+<!-- Three.js dari CDN (tanpa install apa pun) -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+<div id="fade"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="top-left">
+    <div class="wallet">
+      <div class="lbl">💰 DOMPET — <span id="player-name">WARGA JAKARTA</span></div>
+      <div class="amt" id="money">Rp0</div>
+      <div class="sub" id="reputation">Reputasi: —</div>
+    </div>
+    <div id="clock-chip"><span id="clock">15:30 WIB</span><span id="wanted">★★★★★</span></div>
+    <div id="bars">
+      <div class="bar-row"><span class="ico">❤️</span><div class="track"><div class="fill" id="fill-health"></div></div><span class="val" id="val-health"></span></div>
+      <div class="bar-row"><span class="ico">🍗</span><div class="track"><div class="fill" id="fill-food"></div></div><span class="val" id="val-food"></span></div>
+      <div class="bar-row"><span class="ico">⚡</span><div class="track"><div class="fill" id="fill-energy"></div></div><span class="val" id="val-energy"></span></div>
+    </div>
+  </div>
+
+  <div id="top-right">
+    <div id="minimap-wrap">
+      <canvas id="minimap" width="176" height="176"></canvas>
+      <div class="cap">PETA — BUNDARAN HI • MONAS • ISTANA</div>
+    </div>
+    <div class="icon-btns">
+      <button id="btn-help" title="Bantuan & kontrol">❓ Bantuan</button>
+      <button id="btn-sound" title="Suara on/off">🔊 Suara</button>
+      <button id="btn-reset" title="Hapus simpanan">🗑 Reset</button>
+    </div>
+  </div>
+
+  <div id="mission-card" class="hidden">
+    <div class="mt" id="mission-title">Kerja</div>
+    <div class="md"><span id="mission-arrow">⬆</span> <span id="mission-text">—</span></div>
+    <div class="mm"><span id="mission-pay" style="font-weight:800;color:var(--gold);font-size:13px"></span><button class="ghost-btn" id="btn-cancel-mission">Batalkan</button></div>
+  </div>
+
+  <div id="goal-chip">🎯 Target: kumpulkan Rp12 jt → beli Apartemen Sudirman</div>
+
+  <div id="progress-wrap" class="hidden">
+    <div id="progress-label">Mencuri…</div>
+    <div id="progress-track"><div id="progress-fill"></div></div>
+  </div>
+  <div id="prompt" class="hidden"><span class="key" id="prompt-key">E</span><span id="prompt-text">Interaksi</span></div>
+  <div id="toasts"></div>
+
+  <div id="veh-tag" class="hidden"></div>
+  <div id="speedo" class="hidden">
+    <div class="num" id="speed-num">0</div>
+    <div class="unit">KM/JAM</div>
+    <div class="veh" id="speed-veh">Motor</div>
+  </div>
+
+  <div id="hints">
+    <b>WASD</b> jalan / nyetir &nbsp;<b>Shift</b> lari<br>
+    <b>E</b> masuk kendaraan / interaksi &nbsp;<b>F</b> nyuri / copet<br>
+    <b>Spasi</b> lompat / rem tangan &nbsp;<b>H</b> klakson<br>
+    <b>Mouse drag</b> kamera &nbsp;<b>Scroll</b> zoom &nbsp;<b>C</b> ganti kamera
+  </div>
+</div>
+
+<!-- Kontrol sentuh (HP) -->
+<div id="touch-ui" class="hidden">
+  <div id="joystick"><div id="joystick-knob"></div></div>
+  <div class="touch-btns">
+    <div class="row"><button class="tbtn" id="t-up">⬆ GAS</button><button class="tbtn red" id="t-steal">CURI</button></div>
+    <div class="row"><button class="tbtn" id="t-left">◀</button><button class="tbtn" id="t-act">E</button><button class="tbtn" id="t-right">▶</button></div>
+    <div class="row"><button class="tbtn" id="t-down">⬇ REM</button><button class="tbtn" id="t-jump">LOMPAT</button></div>
+  </div>
+</div>
+
+<!-- Modal generik -->
+<div id="modal-back" class="modal-back hidden">
+  <div class="modal">
+    <div class="close-row">
+      <div><h2 id="modal-title">Menu</h2><div class="sub" id="modal-sub"></div></div>
+      <button class="x-btn" id="modal-close">✕</button>
+    </div>
+    <div id="modal-body"></div>
+    <div class="progress-note" id="modal-note"></div>
+  </div>
+</div>
+
+<!-- Layar mulai -->
+<div id="start-screen">
+  <div class="start-card">
+    <div class="flag-strip"><div class="r"></div><div class="w"></div></div>
+    <h1>JAKARTA <span class="jkt">KOTA KITA</span> 3D</h1>
+    <p class="tagline">Jalan kaki, ngegas, kerja, sampai punya rumah sendiri — di jantung Jakarta.</p>
+    <p class="places">📍 <b>Bundaran HI</b> • <b>Monas</b> • <b>Istana Negara</b> • Menteng • Sudirman–Thamrin</p>
+    <div id="name-row"><input id="input-name" maxlength="18" placeholder="Nama kamu (mis: Budi)" aria-label="Nama pemain"></div>
+    <div class="controls-grid">
+      <div class="cg"><b>WASD / Panah</b>Jalan kaki & nyetir kendaraan</div>
+      <div class="cg"><b>E</b>Masuk kendaraan, makan, kerja, beli rumah</div>
+      <div class="cg"><b>F</b>Nyuri kendaraan & copet pejalan kaki</div>
+      <div class="cg"><b>Shift + Spasi</b>Lari / lompat & rem tangan</div>
+      <div class="cg"><b>Mouse drag</b>Putar kamera, scroll buat zoom</div>
+      <div class="cg"><b>H</b>Klason &nbsp;•&nbsp; <b>C</b> ganti kamera</div>
+    </div>
+    <div class="goals">
+      🎯 <b>Target utama:</b> kerja ojol/kurir atau jual kendaraan curian di Bengkel Pak Haji, lalu beli <b>Apartemen Sudirman (Rp12 jt)</b>.<br>
+      🚗 Naik <b>sepeda, motor, mobil, taksi, angkot</b> — curi juga bisa, tapi polisi mengincar!<br>
+      🍗 Perut lapar terus? Mampir warung di Monas & HI buat makan/minum.
+    </div>
+    <button id="btn-start">▶ MULAI MAIN</button>
+    <p class="start-note">Three.js via CDN • Tanpa install • Progres tersimpan otomatis di browser</p>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
